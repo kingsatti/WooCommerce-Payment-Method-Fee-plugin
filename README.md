@@ -15,4 +15,4 @@ Orders paid with this method are set to **On hold** until you receive the paymen
 
 ## Note
 
-The plugin works with the classic checkout page (the `[woocommerce_checkout]` shortcode). It is not available in the block-based Checkout yet.
+The plugin works with both the block-based Checkout and the classic checkout page (the `[woocommerce_checkout]` shortcode). The fee is added or removed as soon as the customer switches payment method.

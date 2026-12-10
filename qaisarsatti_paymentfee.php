@@ -3,7 +3,7 @@
  * Plugin Name: Qaisar Satti Payment Method Fee
  * Plugin URI: https://store.qaisarsatti.com/download/free-woocommerce-payment-method-fee-plugin/
  * Description: Adds an offline payment method to WooCommerce that charges an extra fee (fixed or percentage) when the customer chooses it.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires Plugins: woocommerce
  * Text Domain: qaisarsatti-paymentfee
  * Author: Qaisar Satti
@@ -18,8 +18,7 @@ add_action(
 	function () {
 		if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
 			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
-			// shortcut: works on the classic checkout only, add a Checkout block integration if stores need it.
-			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, false );
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
 		}
 	}
 );
@@ -172,4 +171,63 @@ function qaisarsatti_paymentfee_checkout_script() {
 	if ( function_exists( 'is_checkout' ) && is_checkout() ) {
 		wp_add_inline_script( 'wc-checkout', "jQuery( function( $ ) { $( 'form.checkout' ).on( 'change', 'input[name=\"payment_method\"]', function() { $( document.body ).trigger( 'update_checkout' ); } ); } );" );
 	}
+}
+
+// Show the payment method in the Checkout block.
+add_action( 'woocommerce_blocks_payment_method_type_registration', 'qaisarsatti_paymentfee_blocks_register' );
+function qaisarsatti_paymentfee_blocks_register( $registry ) {
+
+	class Qaisarsatti_Payment_Fee_Blocks extends \Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType {
+
+		protected $name = 'qaisarsatti_payment_fee';
+
+		public function initialize() {
+			$this->settings = get_option( 'woocommerce_qaisarsatti_payment_fee_settings', array() );
+		}
+
+		public function is_active() {
+			return 'yes' === $this->get_setting( 'enabled' );
+		}
+
+		public function get_payment_method_script_handles() {
+			wp_register_script(
+				'qaisarsatti-paymentfee-blocks',
+				plugins_url( 'assets/checkout-block.js', __FILE__ ),
+				array( 'wc-blocks-registry', 'wc-settings', 'wc-blocks-data-store', 'wc-blocks-checkout', 'wp-data', 'wp-element', 'wp-html-entities' ),
+				'1.1.0',
+				true
+			);
+			return array( 'qaisarsatti-paymentfee-blocks' );
+		}
+
+		public function get_payment_method_data() {
+			return array(
+				'title'       => $this->get_setting( 'title' ),
+				'description' => $this->get_setting( 'description' ),
+			);
+		}
+	}
+
+	$registry->register( new Qaisarsatti_Payment_Fee_Blocks() );
+}
+
+// The Checkout block only saves the chosen payment method when the order is placed,
+// so its script reports each change here to add or remove the fee in the totals.
+add_action( 'woocommerce_blocks_loaded', 'qaisarsatti_paymentfee_blocks_cart_update' );
+function qaisarsatti_paymentfee_blocks_cart_update() {
+	if ( ! function_exists( 'woocommerce_store_api_register_update_callback' ) ) {
+		return;
+	}
+	woocommerce_store_api_register_update_callback(
+		array(
+			'namespace' => 'qaisarsatti-paymentfee',
+			'callback'  => function ( $data ) {
+				$method   = sanitize_key( $data['payment_method'] ?? '' );
+				$gateways = WC()->payment_gateways()->get_available_payment_gateways();
+				if ( isset( $gateways[ $method ] ) ) {
+					WC()->session->set( 'chosen_payment_method', $method );
+				}
+			},
+		)
+	);
 }
